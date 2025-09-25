@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Algorytm: Przepis na Naleśniki</title>
+  <style>
+    :root{
+      --bg:#f8fafc;/* jasne tło */
+      --card:#ffffff;
+      --ink:#0f172a;
+      --muted:#475569;
+      --accent:#2563eb;
+      --accent-2:#22c55e;
+      --bad:#ef4444;
+      --warn:#f59e0b;
+      --shadow: 0 8px 20px rgba(2,8,23,.08);
+      --radius: 20px;
+    }
+    html,body{height:100%;}
+    body{
+      margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial;
+      background: var(--bg);
+      color: var(--ink);
+      display:flex; flex-direction:column; min-height:100vh;
+      -webkit-tap-highlight-color: transparent;
+    }
+    header{
+      padding: 16px clamp(12px, 3vw, 32px);
+      background: linear-gradient(180deg, #fff, rgba(255,255,255,.6));
+      position: sticky; top:0; z-index:10; border-bottom:1px solid #e2e8f0;
+    }
+    h1{margin:0; font-size: clamp(22px, 3.6vw, 34px)}
+    .sub{color: var(--muted); font-size: clamp(13px, 2.2vw, 15px)}
+
+    .wrap{width:min(1100px, 95%); margin: 12px auto 96px auto; display:grid; gap:16px; grid-template-columns: 1fr;}
+
+    .controls, .board, .palette, .log{
+      background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow);
+    }
+    .controls{display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding: 12px;}
+
+    .controls select, .controls button, .controls label{
+      font-size: 18px; border-radius: 14px; border:1px solid #e5e7eb; background:#fff; padding:14px 16px;
+    }
+    .controls button{ cursor:pointer; border:none; background:var(--accent); color:#fff; box-shadow: var(--shadow);}
+    .controls button.secondary{ background:#fff; color:var(--ink); border:1px solid #e5e7eb}
+    .controls button.warn{ background:var(--warn);}    
+    .controls button.good{ background:var(--accent-2);}    
+
+    .flex{display:flex; gap:16px; flex-wrap:wrap}
+
+    .palette{padding:12px}
+    .palette h2, .board h2 {font-size:20px; margin:0 0 8px 0}
+
+    .tiles{display:grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap:12px}
+
+    .tile{user-select:none; background:#f1f5f9; border:2px dashed #cbd5e1; padding:18px 16px; border-radius:18px; display:flex; align-items:center; gap:12px; cursor:grab; transition: transform .12s ease, background .12s ease, border-color .12s ease; min-height:64px}
+    .tile:active{cursor:grabbing; transform: scale(.98)}
+    .tile .emoji{font-size:26px}
+    .tile .label{font-weight:700; font-size:18px}
+
+    .board{padding:12px}
+    .lane{display:flex; flex-wrap:wrap; gap:12px; min-height:92px; padding:14px; border-radius:18px; border:2px dashed #e2e8f0; background: #f8fafc}
+
+    .step{background:#fff; border:2px solid #e5e7eb; padding:14px 16px; border-radius:18px; display:flex; align-items:center; gap:10px; box-shadow: var(--shadow); cursor:grab; min-height:64px}
+    .step .drag{opacity:.5}
+    .step .num{font-weight:800; color: var(--muted); font-size:18px}
+    .step .emoji{font-size:24px}
+    .step .label{font-weight:700; font-size:18px}
+    .step .rm{ margin-left:auto; background:transparent; border:none; cursor:pointer; font-size:20px}
+
+    .step.selected{ outline: 4px solid var(--accent);} /* podświetlenie zaznaczonego kroku */
+
+    .lane.hi{ outline: 3px solid var(--accent);}    
+    .step.hi{ outline: 3px dashed var(--accent)}
+    .step.bad{ background:#fee2e2; border-color:#fecaca}
+    .step.good{ background:#ecfdf5; border-color:#bbf7d0}
+    .step.current{ outline: 4px solid var(--accent-2)}
+
+    .log{padding:16px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; white-space:pre-wrap; max-height:240px; overflow:auto; font-size:16px}
+
+    footer{margin-top:auto; padding: 24px; text-align:center; color: var(--muted)}
+    .kbd{font-family: ui-monospace, Menlo, Consolas, monospace; background:#e2e8f0; padding:2px 6px; border-radius:6px}
+
+    /* Mobile help strip */
+    .help{ color: var(--muted); font-size: 16px; padding:0 12px 12px}
+
+    /* Toast */
+    .toast{ position: fixed; inset-inline:0; top:12px; margin:auto; width:min(680px, 92%); background:#111827; color:#fff; padding:14px 18px; border-radius:18px; box-shadow: var(--shadow); opacity:0; transform: translateY(-8px); pointer-events:none; transition: .2s}
+    .toast.show{ opacity:1; transform: translateY(0)}
+
+    /* === XXL DOCK NA TABLETY === */
+    .dock{
+      position: fixed; left:0; right:0; bottom:0; z-index:50; 
+      background: rgba(255,255,255,.9); backdrop-filter: blur(6px);
+      border-top: 1px solid #e5e7eb; box-shadow: 0 -10px 30px rgba(2,8,23,.08);
+      padding: 10px 12px; display:flex; gap:12px; justify-content:center; flex-wrap:wrap;
+    }
+    .dock .btn{
+      display:flex; align-items:center; gap:12px; 
+      background:#fff; border:2px solid #e5e7eb; border-radius:20px; 
+      padding: 16px 22px; font-size:20px; font-weight:800; cursor:pointer; box-shadow: var(--shadow);
+      min-width: 140px; min-height: 64px;
+      touch-action: manipulation;
+    }
+    .dock .btn.primary{ background: var(--accent); color:#fff; border-color: transparent;}
+    .dock .btn.good{ background: var(--accent-2); color:#053b16; border-color: transparent;}
+    .dock .btn.warn{ background: #fee2e2; color:#7f1d1d; border-color: #fecaca;}
+
+    @media (min-width: 900px){
+      .wrap{ margin-bottom: 110px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Algorytm: Przepis na Naleśniki 🥞</h1>
+    <div class="sub">Ułóż poprawną kolejność kroków (algorytm), a potem kliknij <strong>Uruchom</strong>, by zobaczyć wykonanie.
+    </div>
+  </header>
+
+  <noscript>
+    <div style="margin:12px auto; width:min(900px,95%); background:#fee2e2; color:#7f1d1d; padding:12px 16px; border-radius:14px; border:1px solid #fecaca;">
+      Ta gra wymaga włączonego JavaScriptu.
+    </div>
+  </noscript>
+
+  <main class="wrap">
+    <section class="controls" aria-label="Sterowanie">
+      <label>Poziom:
+        <select id="level">
+          <option value="nalesniki">Naleśniki</option>
+          <option value="kanapka">Kanapka</option>
+          <option value="mycie_zebow">Mycie zębów</option>
+        </select>
+      </label>
+      <button id="shuffle" class="secondary" aria-label="Wymieszaj kafelki">Wymieszaj</button>
+      <button id="clear" class="secondary" aria-label="Wyczyść algorytm">Wyczyść</button>
+      <button id="run" class="good" aria-label="Uruchom algorytm">Uruchom ▶</button>
+      <button id="debug" class="warn" aria-pressed="false" aria-label="Włącz/wyłącz tryb debugowania">Debug ⚙</button>
+      <button id="tests" class="secondary" aria-label="Uruchom testy">Testy 🧪</button>
+      <span id="status" style="margin-left:auto;color:var(--muted)"></span>
+    </section>
+
+    <div class="flex">
+      <section class="palette" aria-label="Kafelki czynności">
+        <h2>Kroki do użycia</h2>
+        <div id="tiles" class="tiles" role="list" aria-live="polite"></div>
+        <div class="help">Na tabletach możesz <strong>stukać</strong> w kafelki, aby dodać je na koniec. Użyj przycisków XXL w doku, aby <strong>przesuwać</strong> i <strong>usuwać</strong> kroki.</div>
+      </section>
+
+      <section class="board" aria-label="Twoja lista kroków">
+        <h2>Twój algorytm</h2>
+        <div id="lane" class="lane" aria-live="polite" aria-label="Upuść kroki tutaj"></div>
+      </section>
+    </div>
+
+    <section class="log" id="log" aria-label="Dziennik wykonania" tabindex="0"></section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- DOCK XXL: duże przyciski ekranowe do obsługi na tabletach -->
+  <nav class="dock" aria-label="Przyciski ekranowe XXL">
+    <button class="btn" id="btnLeft" aria-label="Przesuń wybrany krok w lewo">⬅️ W lewo</button>
+    <button class="btn" id="btnRight" aria-label="Przesuń wybrany krok w prawo">W prawo ➡️</button>
+    <button class="btn warn" id="btnDelete" aria-label="Usuń wybrany krok">✕ Usuń</button>
+    <button class="btn good" id="btnRunBig" aria-label="Uruchom algorytm">▶ Uruchom</button>
+    <button class="btn" id="btnClearBig" aria-label="Wyczyść algorytm">🧹 Wyczyść</button>
+  </nav>
+
+  <footer>
+    Zasada: <em>Algorytm to uporządkowana lista kroków, która prowadzi do celu.</em>
+  </footer>
+
+<script>
+// Funkcja bezpiecznego logowania do panelu log (nie używamy nazwy "log")
+function logMessage(msg){
+  const logEl = document.getElementById('log');
+  if(!logEl) return;
+  const prefix = logEl.textContent ? "
+" : "";
+  logEl.textContent = logEl.textContent + prefix + msg;
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+// Globalny handler błędów, żeby łatwiej wykryć problemy po deployu
+window.addEventListener('error', (e)=>{
+  logMessage('️⚠️ Błąd skryptu: ' + (e?.error?.message || e.message));
+});
+
+// --- Dane poziomów ---
+const LEVELS = {
+  nalesniki: {
+    name: "Naleśniki",
+    steps: [
+      { id:"jajka", emoji:"🥚", label:"Wbij jajka" },
+      { id:"mleko", emoji:"🥛", label:"Wlej mleko" },
+      { id:"maka", emoji:"🌾", label:"Wsyp mąkę" },
+      { id:"mieszaj", emoji:"🥣", label:"Wymieszaj" },
+      { id:"patelnia", emoji:"🍳", label:"Rozgrzej patelnię" },
+      { id:"wlej", emoji:"🫗", label:"Wlej ciasto" },
+      { id:"smaz", emoji:"🔥", label:"Smaż" },
+      { id:"przewroc", emoji:"🔄", label:"Przewróć" },
+      { id:"podaj", emoji:"✅", label:"Podaj!" }
+    ],
+    correct:["jajka","mleko","maka","mieszaj","patelnia","wlej","smaz","przewroc","podaj"]
+  },
+  kanapka: {
+    name: "Kanapka",
+    steps: [
+      { id:"pieczywo", emoji:"🍞", label:"Weź pieczywo" },
+      { id:"maslo", emoji:"🧈", label:"Posmaruj masłem" },
+      { id:"ser", emoji:"🧀", label:"Dodaj ser" },
+      { id:"szynka", emoji:"🥩", label:"Dodaj szynkę" },
+      { id:"warzywa", emoji:"🥬", label:"Dodaj warzywa" },
+      { id:"zloz", emoji:"🫳", label:"Złóż kanapkę" },
+      { id:"zjedz", emoji:"✅", label:"Zjedz!" }
+    ],
+    correct:["pieczywo","maslo","ser","szynka","warzywa","zloz","zjedz"]
+  },
+  mycie_zebow: {
+    name: "Mycie zębów",
+    steps: [
+      { id:"szczotka", emoji:"🪥", label:"Weź szczoteczkę" },
+      { id:"pasta", emoji:"🧴", label:"Nałóż pastę" },
+      { id:"woda", emoji:"💧", label:"Zwilż wodą" },
+      { id:"szczotkuj", emoji:"🫧", label:"Szczotkuj" },
+      { id:"plucz", emoji:"🌀", label:"Płucz usta" },
+      { id:"gotowe", emoji:"✅", label:"Gotowe!" }
+    ],
+    correct:["szczotka","pasta","woda","szczotkuj","plucz","gotowe"]
+  }
+};
+
+// Inicjalizacja po pełnym zbudowaniu DOM
+function init(){
+  const tilesEl   = document.getElementById('tiles');
+  const laneEl    = document.getElementById('lane');
+  const levelSel  = document.getElementById('level');
+  const toastEl   = document.getElementById('toast');
+  const statusEl  = document.getElementById('status');
+
+  const btnShuffle= document.getElementById('shuffle');
+  const btnClear  = document.getElementById('clear');
+  const btnRun    = document.getElementById('run');
+  const btnDebug  = document.getElementById('debug');
+  const btnTests  = document.getElementById('tests');
+
+  const btnLeft   = document.getElementById('btnLeft');
+  const btnRight  = document.getElementById('btnRight');
+  const btnDelete = document.getElementById('btnDelete');
+  const btnRunBig = document.getElementById('btnRunBig');
+  const btnClearBig=document.getElementById('btnClearBig');
+
+  if(!tilesEl || !laneEl || !levelSel){
+    logMessage('Nie znaleziono elementów UI (tiles/lane/level). Sprawdź, czy HTML nie został zmieniony.');
+    return;
+  }
+
+  // Stan
+  let currentLevel = LEVELS[levelSel.value] || LEVELS['nalesniki'];
+  let debugMode = false;
+  let running = false;
+  let selectedStepEl = null;
+
+  function toast(msg){
+    toastEl.textContent = msg; toastEl.classList.add('show');
+    setTimeout(()=>toastEl.classList.remove('show'), 1400);
+  }
+  function setStatus(msg){ statusEl.textContent = msg || ''; }
+
+  // Render kafelków do palety (z obroną na brak currentLevel)
+  function renderTiles(){
+    const lvl = currentLevel || LEVELS['nalesniki'];
+    tilesEl.innerHTML = '';
+    let data = shuffle([...(lvl.steps||[])]);
+    data.forEach(step => {
+      const el = document.createElement('button');
+      el.className = 'tile';
+      el.setAttribute('role','listitem');
+      el.setAttribute('draggable','true');
+      el.dataset.step = step.id;
+      el.innerHTML = `<span class="emoji">${step.emoji}</span><span class="label">${step.label}</span>`;
+      el.addEventListener('click', ()=> addStepToLane(step.id));
+      el.addEventListener('dragstart', (e)=>{ e.dataTransfer.setData('text/step', step.id); });
+      tilesEl.appendChild(el);
+    });
+  }
+
+  function addStepToLane(stepId){
+    const stepDef = (currentLevel.steps||[]).find(s=>s.id===stepId);
+    if(!stepDef) return;
+    const el = document.createElement('div');
+    el.className = 'step'; el.setAttribute('draggable','true'); el.tabIndex = 0;
+    el.dataset.step = stepId;
+    el.innerHTML = `
+      <span class="num">${laneEl.children.length+1}.</span>
+      <span class="emoji">${stepDef.emoji}</span>
+      <span class="label">${stepDef.label}</span>
+      <button class="rm" title="Usuń" aria-label="Usuń">✕</button>
+    `;
+    el.querySelector('.rm').addEventListener('click', ()=>{ if(selectedStepEl===el) selectedStepEl=null; el.remove(); renumber(); });
+    el.addEventListener('click', (e)=>{ if(e.target.closest('.rm')) return; selectStep(el); });
+    el.addEventListener('dragstart', (e)=>{
+      el.classList.add('drag');
+      e.dataTransfer.setData('text/step-move', '1');
+      e.dataTransfer.setData('text/idx', [...laneEl.children].indexOf(el));
+    });
+    el.addEventListener('dragend', ()=> el.classList.remove('drag'));
+    laneEl.appendChild(el);
+    renumber();
+  }
+
+  laneEl.addEventListener('dragover', (e)=>{ e.preventDefault(); laneEl.classList.add('hi'); });
+  laneEl.addEventListener('dragleave', ()=> laneEl.classList.remove('hi'));
+  laneEl.addEventListener('drop', (e)=>{
+    e.preventDefault(); laneEl.classList.remove('hi');
+    const move = e.dataTransfer.getData('text/step-move');
+    const idxStr = e.dataTransfer.getData('text/idx');
+    const fromPalette = !move;
+    let after = document.elementFromPoint(e.clientX, e.clientY);
+    let insertBefore = after && after.closest ? after.closest('.step') : null;
+
+    if(fromPalette){
+      const stepId = e.dataTransfer.getData('text/step');
+      const newEl = createStepEl(stepId);
+      laneEl.insertBefore(newEl, insertBefore || null);
+    } else {
+      const fromIdx = Number(idxStr);
+      const moving = laneEl.children[fromIdx];
+      laneEl.insertBefore(moving, insertBefore || null);
+    }
+    renumber();
+  });
+
+  function createStepEl(stepId){
+    const stepDef = (currentLevel.steps||[]).find(s=>s.id===stepId);
+    const el = document.createElement('div');
+    el.className = 'step'; el.setAttribute('draggable','true'); el.tabIndex = 0;
+    el.dataset.step = stepId;
+    el.innerHTML = `
+      <span class="num"></span>
+      <span class="emoji">${stepDef?.emoji||''}</span>
+      <span class="label">${stepDef?.label||''}</span>
+      <button class="rm" title="Usuń" aria-label="Usuń">✕</button>
+    `;
+    el.querySelector('.rm').addEventListener('click', ()=>{ if(selectedStepEl===el) selectedStepEl=null; el.remove(); renumber(); });
+    el.addEventListener('click', (e)=>{ if(e.target.closest('.rm')) return; selectStep(el); });
+    el.addEventListener('dragstart', (e)=>{
+      el.classList.add('drag');
+      e.dataTransfer.setData('text/step-move', '1');
+      e.dataTransfer.setData('text/idx', [...laneEl.children].indexOf(el));
+    });
+    el.addEventListener('dragend', ()=> el.classList.remove('drag'));
+    return el;
+  }
+
+  function selectStep(el){
+    if(selectedStepEl){ selectedStepEl.classList.remove('selected'); }
+    selectedStepEl = el; el.classList.add('selected');
+  }
+
+  function renumber(){
+    [...laneEl.children].forEach((el,i)=> el.querySelector('.num').textContent = `${i+1}.`);
+  }
+
+  function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+  function validateSequence(chosen, correct){
+    for(let i=0;i<chosen.length;i++){
+      if(chosen[i]!==correct[i]){ return { ok:false, index:i, expected: correct[i], got: chosen[i], reason:'mismatch' }; }
+    }
+    if(chosen.length !== correct.length){ return { ok:false, index: chosen.length, expected: correct[chosen.length], got: undefined, reason:'incomplete' }; }
+    return { ok:true };
+  }
+
+  async function run(){
+    if(running) return; running = true; btnRun.disabled = true; setStatus('Wykonywanie...');
+    const chosen = [...laneEl.children].map(el=>el.dataset.step);
+    const correct = currentLevel.correct;
+    document.getElementById('log').textContent = '';
+    if(chosen.length===0){ toast('Dodaj kroki do algorytmu.'); running=false; btnRun.disabled=false; setStatus(''); return; }
+
+    for(let i=0;i<chosen.length;i++){
+      const el = laneEl.children[i];
+      [...laneEl.children].forEach(s=>s.classList.remove('current'));
+      el.classList.add('current');
+      const expected = correct[i];
+      const got = chosen[i];
+      if(got!==expected){
+        el.classList.add('bad');
+        logMessage(`❌ Błąd w kroku ${i+1}: oczekiwano "${labelOf(expected)}", a jest "${labelOf(got)}".`);
+        if(debugMode){ logMessage(`🔎 Podpowiedź: przesuń "${labelOf(got)}" w inne miejsce i wstaw "${labelOf(expected)}" tutaj.`); }
+        toast('Błąd w kolejności — spróbuj poprawić.');
+        running = false; btnRun.disabled=false; setStatus(''); return;
+      } else {
+        el.classList.remove('bad'); el.classList.add('good');
+        logMessage(`✅ Krok ${i+1}: ${labelOf(got)}`);
+        await wait(600);
+      }
+    }
+
+    if(chosen.length !== correct.length){
+      toast('Brakuje kroków. Dokończ algorytm.');
+      logMessage('⚠ Algorytm niekompletny — dodaj pozostałe kroki.');
+      running=false; btnRun.disabled=false; setStatus(''); return;
+    }
+
+    logMessage('🎉 Udało się! Algorytm wykonany do końca. Smacznego! 🥞');
+    toast('Brawo! Algorytm poprawny.');
+    running=false; btnRun.disabled=false; setStatus('');
+  }
+
+  function labelOf(id){ return (currentLevel.steps||[]).find(s=>s.id===id)?.label || id; }
+  function wait(ms){ return new Promise(res=>setTimeout(res, ms)); }
+
+  // Zmiana poziomu
+  levelSel.addEventListener('change', ()=>{
+    currentLevel = LEVELS[levelSel.value] || LEVELS['nalesniki'];
+    tilesEl.innerHTML = ''; laneEl.innerHTML = ''; renderTiles(); setStatus(''); document.getElementById('log').textContent='';
+    selectedStepEl=null; toast(`Poziom: ${currentLevel.name}`);
+  });
+
+  btnShuffle.addEventListener('click', renderTiles);
+  btnClear.addEventListener('click', ()=>{ laneEl.innerHTML=''; renumber(); setStatus(''); document.getElementById('log').textContent=''; selectedStepEl=null; });
+  btnRun.addEventListener('click', run);
+  btnDebug.addEventListener('click', ()=>{ debugMode = !debugMode; btnDebug.setAttribute('aria-pressed', String(debugMode)); toast(debugMode? 'Debug włączony' : 'Debug wyłączony'); });
+
+  // Dock XXL
+  btnRunBig.addEventListener('click', run);
+  btnClearBig.addEventListener('click', ()=>{ laneEl.innerHTML=''; renumber(); setStatus(''); document.getElementById('log').textContent=''; selectedStepEl=null; });
+  btnLeft.addEventListener('click', ()=> moveSelected(-1));
+  btnRight.addEventListener('click', ()=> moveSelected(1));
+  btnDelete.addEventListener('click', ()=> deleteSelected());
+
+  function moveSelected(dir){
+    if(!selectedStepEl){ toast('Wybierz krok, stukając w niego.'); return; }
+    const children = [...laneEl.children];
+    const idx = children.indexOf(selectedStepEl);
+    if(idx===-1) return;
+    const target = idx + dir;
+    if(target<0 || target>=children.length){ toast('Nie można dalej przesunąć.'); return; }
+    laneEl.insertBefore(selectedStepEl, dir<0 ? children[idx-1] : children[idx+1].nextSibling);
+    renumber(); selectedStepEl.classList.add('selected');
+  }
+  function deleteSelected(){ if(!selectedStepEl){ toast('Nie zaznaczono kroku.'); return; } selectedStepEl.remove(); selectedStepEl=null; renumber(); }
+
+  // Testy (nie modyfikujemy istniejących; dodane wcześniej pozostają)
+  function swap(arr,i,j){ const a=[...arr]; const t=a[i]; a[i]=a[j]; a[j]=t; return a; }
+  function runTests(){
+    const tests = [];
+    tests.push({name:'Naleśniki – poprawna sekwencja', level:'nalesniki', seq:[...LEVELS.nalesniki.correct], expect:true});
+    tests.push({name:'Naleśniki – zamiana kroków 2↔3', level:'nalesniki', seq: swap(LEVELS.nalesniki.correct,1,2), expect:false});
+    tests.push({name:'Kanapka – sekwencja zbyt krótka', level:'kanapka', seq: LEVELS.kanapka.correct.slice(0,3), expect:false});
+    tests.push({name:'Mycie zębów – dodatkowy krok (duplikat)', level:'mycie_zebow', seq: [...LEVELS.mycie_zebow.correct, 'pasta'], expect:false});
+
+    let passed = 0; document.getElementById('log').textContent = '';
+    tests.forEach(t=>{
+      const res = validateSequence(t.seq, LEVELS[t.level].correct);
+      const ok = !!res.ok; const verdict = ok===t.expect ? 'PASSED' : 'FAILED';
+      if(verdict==='PASSED') passed++;
+      const detail = ok ? 'ok' : `błąd w index ${res.index} (oczekiwano: ${res.expected || '—'}, otrzymano: ${res.got || '—'})`;
+      logMessage(`[${verdict}] ${t.name} — ${detail}`);
+    });
+    toast(`Testy: ${passed}/${tests.length} zaliczonych`);
+  }
+  btnTests.addEventListener('click', runTests);
+
+  // Start (po init)
+  try{ renderTiles(); setStatus('Ułóż kroki i wciśnij Uruchom ▶'); }
+  catch(e){ logMessage('Błąd inicjalizacji: ' + (e?.message||e)); }
+}
+
+// Uruchom init bezpiecznie po załadowaniu DOM
+if(document.readyState === 'loading'){
+  document.addEventListener('DOMContentLoaded', init);
+}else{
+  init();
+}
+</script>
+</body>
+</html>
